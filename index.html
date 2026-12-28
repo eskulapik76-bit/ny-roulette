@@ -59,13 +59,24 @@
   body[data-panel="notifications"] .pb-meta{font-size:12px}
   body[data-panel="notifications"] .pb-list{overflow:auto;gap:9px}
   body[data-panel="notifications"] .pb-item{
-    padding:12px 13px;border-radius:19px;gap:11px;
+    position:relative;padding:12px 13px;border-radius:19px;gap:11px;
     background:linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,.07)),rgba(38,40,52,.42);
     border:1px solid rgba(255,255,255,.22);box-shadow:0 5px 18px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.25);
     backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);
     animation:notificationIn .48s cubic-bezier(.2,.8,.2,1) both;
   }
   body[data-panel="notifications"] .pb-item.leaving{animation:notificationOut .32s ease-in both;pointer-events:none}
+  body[data-panel="notifications"] .pb-item.completed{border-color:rgba(100,255,170,.72);animation:questDone .7s ease both}
+  body[data-panel="notifications"] .pb-item.failed{border-color:rgba(255,120,120,.72);animation:questFail .7s ease both}
+  body[data-panel="notifications"] .pb-item.completed::after,body[data-panel="notifications"] .pb-item.failed::after{
+    content:attr(data-result);position:absolute;right:12px;top:50%;transform:translateY(-50%);
+    padding:6px 10px;border-radius:999px;background:rgba(20,24,30,.68);font-size:11px;font-weight:900;letter-spacing:.08em;
+    animation:resultStamp .7s cubic-bezier(.2,.8,.2,1) both}
+  body[data-panel="notifications"] .pb-item.completed::after{color:#9bffc2}
+  body[data-panel="notifications"] .pb-item.failed::after{color:#ffb1a7}
+  @keyframes questDone{35%{transform:scale(1.035);box-shadow:0 0 30px rgba(90,255,160,.42)}100%{transform:scale(1)}}
+  @keyframes questFail{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}100%{transform:none}}
+  @keyframes resultStamp{0%{opacity:0;scale:.5}55%{opacity:1;scale:1.12}100%{opacity:1;scale:1}}
   @keyframes notificationIn{from{opacity:0;transform:translateY(14px) scale(.96);filter:blur(5px)}to{opacity:1;transform:none;filter:blur(0)}}
   @keyframes notificationOut{to{opacity:0;transform:translateX(28px) scale(.94);filter:blur(5px);max-height:0;margin:0;padding-top:0;padding-bottom:0}}
   body[data-panel="notifications"] .pb-num{width:30px;height:30px;font-size:12px}
@@ -393,8 +404,8 @@
     ["Хоровод на улице", "Заведи хоровод с первым, кто согласится"],
     ["Поздравь прохожего", "Поздравь случайного прохожего с наступающим"],
     ["Частушка", "Сочини и спой новогоднюю частушку"],
-    ["Три тоста", "Скажи три новогодних тоста подряд"],
-    ["Стишок Деду Морозу", "Расскажи стишок про Новый год, как в детском саду"],
+    ["Три тоста", "Скажи три новогодних тоста подряд — каждый в новом жанре"],
+    ["Стишок Деду Морозу", "Сочини четверостишие о сегодняшнем стриме за 20 секунд"],
     ["Комплимент продавцу", "Сделай комплимент продавцу в магазине"],
     ["Пингвин", "Пройди десять шагов как пингвин"],
     ["Письмо Деду Морозу", "Придумай и зачитай вслух письмо Деду Морозу"],
@@ -411,8 +422,8 @@
     ["Хлопушка", "Сделай хлопушку из бумаги и хлопни"],
     ["Станцуй 15 секунд", "Станцуй 15 секунд под любую случайную музыку"],
     ["Тост за чат", "Подними тост за чат"],
-    ["Загадка чату", "Загадай чату новогоднюю загадку"],
-    ["Символ года", "Найди или изобрази символ года"],
+    ["Загадка чату", "Загадай чату загадку и дай зрителям 15 секунд на ответ"],
+    ["Символ года", "Изобрази символ года без слов, пусть чат угадает"],
     ["Гадалка", "Предскажи чату что-нибудь как гадалка"],
     ["Улыбка в ответ", "Добейся улыбки в ответ от случайного прохожего"],
     ["Снежок в цель", "Попади снежком в цель с трёх попыток"],
@@ -420,8 +431,8 @@
     ["Поздравь кассира", "Поздравь кассира и пожелай удачи"],
     ["Ёлочка, гори!", "Найди ёлку и скажи «ёлочка, гори!»"],
     ["Снежинка на руке", "Нарисуй снежинку на руке и покажи"],
-    ["Новогодний факт", "Расскажи чату новогодний факт"],
-    ["Прокукуй 5 раз", "Прокукуй пять раз, как кукушка"],
+    ["Новогодний факт", "Расскажи факт о себе, который удивит чат"],
+    ["Прокукуй 5 раз", "Изобрази ведущего новостей и объяви срочную новость стрима"],
     ["Обними кого-нибудь", "Обними друга или согласившегося прохожего"],
     ["Позвони другу", "Позвони другу и поздравь его"],
     ["Голос диктора", "Зачитай привет чату голосом диктора"],
@@ -449,14 +460,14 @@
     ["Прыжки с хлопком", "Прыгни пять раз с хлопком над головой"],
     ["Подари что-нибудь", "Подари кому-нибудь что-то из кармана"],
     ["Посчитай шапки", "Посчитай прохожих в шапках до пяти"],
-    ["Прочитай как рэпер", "Прочитай новогоднее поздравление в стиле рэпа"],
-    ["С Новым годом на 3 языках", "Скажи «С Новым годом» на трёх языках"],
+    ["Прочитай как рэпер", "За 20 секунд зачитай рэп-итог последних пяти минут стрима"],
+    ["С Новым годом на 3 языках", "Поздоровайся с чатом на трёх языках и добавь смешное пожелание"],
     ["Снежная ёлка", "Собери ёлку из снега"],
     ["Новогодний шаг", "Пройди десять шагов «новогодним» шагом"],
     ["Три новогодних фильма", "Назови три новогодних фильма"],
     ["Поздравь соседа", "Поздравь соседа, если он рядом"],
-    ["Новогодний анекдот", "Расскажи новогодний анекдот"],
-    ["Нарисуй снежинку", "Нарисуй снежинку на снегу"],
+    ["Новогодний анекдот", "Расскажи короткую историю со стрима как драматичный трейлер"],
+    ["Нарисуй снежинку", "Попроси чат придумать тебе новое новогоднее прозвище"],
     ["Поздравь по-английски", "Поздравь кого-нибудь по-английски"],
     ["Хоровод с чатом", "Спой чату хороводную песню"],
     ["Снежный бросок", "Брось снежок как можно дальше"],
@@ -742,8 +753,11 @@
     saveHist();
     if (panel === 'notifications'){
       const row = [...pendingListEl.children].find(el => el.dataset.id === id);
-      if (row){ row.classList.add('leaving'); setTimeout(renderPending, 340); }
-      else renderPending();
+      if (row){
+        row.dataset.result = done ? '✓ ВЫПОЛНЕНО' : '✕ НЕ ВЫПОЛНЕНО';
+        row.classList.add(done ? 'completed' : 'failed');
+        setTimeout(() => { row.classList.add('leaving'); setTimeout(renderPending, 340); }, 850);
+      } else renderPending();
     } else renderPending();
     toast(e);
   }
