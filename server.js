@@ -15,13 +15,17 @@ const server = http.createServer(async (req, res) => {
     if (url.searchParams.get('token') !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
     let body = '';
     for await (const ch of req) body += ch;
-    let p = {};
-    try { p = JSON.parse(body || '{}'); } catch {}
+    let p = {}; try { p = JSON.parse(body || '{}'); } catch {}
     const amount = Number(p.amount || 0);
     const pool = p.pool === 'hard' || amount >= 1000 ? 'hard' : 'normal';
-    broadcast({ type: 'spin', pool, source: p.source || 'hook', name: String(p.name || '') });
+    const source = p.source || (p.points ? 'points' : 'donate');
+    broadcast({
+      type: 'spin',
+      id: 'h' + Math.random().toString(36).slice(2) + Date.now().toString(36),
+      pool, source, amount, name: String(p.name || '')
+    });
     res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ ok: true, pool }));
+    return res.end(JSON.stringify({ ok: true, pool, source }));
   }
 
   const f = FILES[url.pathname];
@@ -40,13 +44,20 @@ function broadcast(m){
   const s = JSON.stringify(m);
   for (const c of wss.clients) if (c.readyState === 1) c.send(s);
 }
+
+const PASS = new Set(['picked','mark','reset','panel','sound']);
+
 wss.on('connection', ws => {
   ws.send(JSON.stringify({ type: 'hello' }));
   ws.on('message', raw => {
-    try {
-      const m = JSON.parse(raw.toString());
-      if (m.type === 'spin' || m.type === 'sound') broadcast(m);
-    } catch {}
+    let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'spin'){
+      if (!m.id) m.id = 's' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      broadcast(m);
+    } else if (PASS.has(m.type)){
+      broadcast(m);
+    }
   });
 });
 
