@@ -43,6 +43,23 @@
     .glass{ background: rgba(22,16,36,.86); }
   }
 
+  body[data-panel="wheel"] #pendingBar, body[data-panel="wheel"] #toasts{display:none}
+  body[data-panel="wheel"] #stage{padding-bottom:0}
+  body[data-panel="notifications"] #stage, body[data-panel="notifications"] #blocked{display:none}
+  body[data-panel="notifications"]{overflow:auto}
+  body[data-panel="notifications"] #pendingBar{
+    position:relative; left:auto; right:auto; bottom:auto; width:min(520px,94vw);
+    height:auto; min-height:120px; max-height:80vh; margin:2vmin; padding:16px;
+    border-radius:24px; opacity:1; transform:none; overflow:auto;
+  }
+  body[data-panel="notifications"] .pb-list{overflow:auto; gap:10px}
+  body[data-panel="notifications"] .pb-item{padding:10px 12px; border-radius:16px;
+    background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.12)}
+  body[data-panel="notifications"] .pb-num{width:28px;height:28px}
+  body[data-panel="notifications"] .pb-txt{font-size:15px}
+  body[data-panel="notifications"] .pb-who{font-size:12px}
+  body[data-panel="notifications"] #toasts{position:relative; inset:auto; width:min(520px,94vw); margin:0 2vmin}
+
   /* ---------- сцена ---------- */
   #stage{
     position:fixed; inset:0; box-sizing:border-box;
@@ -348,6 +365,8 @@
   const CFG = { spinMs: 5200, holdMs: 9000, slices: 6 };
   const PENDING_LIMIT = 5;                  // лимит активных заданий
   const qs = new URLSearchParams(location.search);
+  const panel = qs.get('panel');
+  if (panel === 'wheel' || panel === 'notifications') document.body.dataset.panel = panel;
   const wsUrl = qs.get('ws') || (location.host
     ? (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/ws'
     : '');
