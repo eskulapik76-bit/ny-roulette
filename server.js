@@ -45,7 +45,7 @@ function broadcast(m){
   for (const c of wss.clients) if (c.readyState === 1) c.send(s);
 }
 
-const PASS = new Set(['picked','mark','reset','panel','sound']);
+const PASS = new Set(['picked','mark','reset','sound','state','blocked','askstate']);
 
 wss.on('connection', ws => {
   ws.send(JSON.stringify({ type: 'hello' }));
