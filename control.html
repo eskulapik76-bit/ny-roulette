@@ -29,6 +29,18 @@
     border:1px solid rgba(255,255,255,.18); background:rgba(0,0,0,.25);
     color:#fff; font:600 18px system-ui;
   }
+  .status-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  #pendCount{ font:900 26px system-ui; color:#fff; }
+  #pendHint{ font:600 13px system-ui; opacity:.7; text-align:right; }
+  #pendCount.full{ color:#ff8a7a; }
+  #warn{
+    display:flex; gap:10px; align-items:center; padding:12px 14px;
+    border-radius:16px; font:700 15px system-ui; color:#ffd9d3;
+    border-color:rgba(255,120,100,.5);
+    background:rgba(120,20,20,.45);
+    display:none;
+  }
+  #warn.show{ display:flex; }
   .btns{ display:grid; grid-template-columns:1fr 1fr; gap:10px }
   .btns.three{ grid-template-columns:1fr 1fr 1fr }
   .btn{
@@ -42,10 +54,10 @@
   .btn:active{ transform:scale(.96); filter:brightness(1.15) }
   .btn.hard{ background: rgba(13,107,63,.65); border-color:rgba(255,224,138,.6) }
   .btn.pts{ background: rgba(100,60,160,.6) }
-  .btn.ok{ background: rgba(31,157,85,.65); grid-column:span 1 }
-  .btn.fail{ background: rgba(192,57,43,.6) }
+  .btn.ok{ background: rgba(31,157,85,.65) }
+  .btn.fail{ background: rgba(192,57,43,.65) }
   .btn.ghost{ background: rgba(255,255,255,.08); font-size:14px; padding:14px 10px }
-  .btn:disabled{ opacity:.4 }
+  .btn:disabled{ opacity:.35; filter:grayscale(.4) }
   .cur-text{ font-weight:800; font-size:19px; line-height:1.25; min-height:1.2em }
   .cur-meta{ margin-top:6px; font-size:14px; color:var(--gold); font-weight:700 }
   .lbl{ font-size:11px; letter-spacing:.14em; text-transform:uppercase; opacity:.6; margin-bottom:6px }
@@ -60,10 +72,22 @@
     <input type="text" id="name" placeholder="ник (необязательно)">
   </div>
 
+  <div class="glass pad">
+    <div class="lbl">Активные задания</div>
+    <div class="status-row">
+      <div id="pendCount">0 / 5</div>
+      <div id="pendHint">можно крутить</div>
+    </div>
+  </div>
+
+  <div id="warn" class="glass">
+    <span>⏳</span><span id="warnText">Лимит: 5 активных заданий</span>
+  </div>
+
   <div class="btns three">
-    <button class="btn glass" id="b1">100 ₽<small>обычная</small></button>
-    <button class="btn hard glass" id="b2">1000 ₽<small>сложный</small></button>
-    <button class="btn pts glass" id="b3">3000<small>баллов</small></button>
+    <button class="btn glass" id="b1" disabled>100 ₽<small>обычная</small></button>
+    <button class="btn hard glass" id="b2" disabled>1000 ₽<small>сложный</small></button>
+    <button class="btn pts glass" id="b3" disabled>3000<small>баллов</small></button>
   </div>
 
   <div class="glass pad">
@@ -79,7 +103,7 @@
 
   <div class="btns">
     <button class="btn ghost glass" id="reset">Сброс истории</button>
-    <button class="btn ghost glass" id="panel">Панель: вкл</button>
+    <button class="btn ghost glass" id="ask">Обновить</button>
   </div>
 
   <label class="row"><input type="checkbox" id="snd" checked> звук из оверлея</label>
@@ -98,21 +122,30 @@
   const noBtn = document.getElementById('no');
   const sndBox = document.getElementById('snd');
   const locBox = document.getElementById('loc');
-  const panelBtn = document.getElementById('panel');
+  const pendCountEl = document.getElementById('pendCount');
+  const pendHintEl = document.getElementById('pendHint');
+  const warnEl = document.getElementById('warn');
+  const b1 = document.getElementById('b1');
+  const b2 = document.getElementById('b2');
+  const b3 = document.getElementById('b3');
 
-  let ws = null, current = null, panelOn = true;
+  let ws = null, current = null;
+  let pending = 0, limit = 5;
 
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   function open(){
     ws = new WebSocket(proto + '://' + location.host + '/ws');
-    ws.onopen = () => st.textContent = 'на связи';
+    ws.onopen = () => {
+      st.textContent = 'на связи';
+      ws.send(JSON.stringify({ type:'askstate' }));
+    };
     ws.onclose = () => { st.textContent = 'нет связи, переподключение…'; setTimeout(open, 1500); };
     ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.type === 'spin'){
-        curText.textContent = '…крутится';
-        curMeta.textContent = (m.name || 'Аноним') + ' · ' + fmtAmt(m);
-        current = null; setMark(false);
+      if (m.type === 'state'){
+        pending = Number(m.pending) || 0;
+        limit = Number(m.limit) || 5;
+        refresh();
       } else if (m.type === 'picked'){
         current = {
           id: m.id, text: m.text, who: m.who || '',
@@ -121,17 +154,24 @@
         curText.textContent = m.text;
         curMeta.textContent = (m.who || 'Аноним') + ' · ' + (m.amountLabel || '');
         setMark(true);
+        st.textContent = 'крутится';
+      } else if (m.type === 'blocked'){
+        st.textContent = 'нельзя: ' + m.pending + ' из ' + m.limit;
+        refresh();
       } else if (m.type === 'mark'){
-        setMark(false); current = null;
+        setMark(false);
       }
     };
   }
   open();
 
-  function fmtAmt(m){
-    if (m.source === 'points') return '3000 баллов';
-    if (m.pool === 'hard') return '1000 ₽';
-    return (Number(m.amount) || 100) + ' ₽';
+  function refresh(){
+    const full = pending >= limit;
+    [b1, b2, b3].forEach(b => b.disabled = full);
+    pendCountEl.textContent = pending + ' / ' + limit;
+    pendCountEl.classList.toggle('full', full);
+    pendHintEl.textContent = full ? 'лимит — отметь выполненные' : 'можно крутить';
+    warnEl.classList.toggle('show', full);
   }
   function setMark(on){
     okBtn.disabled = !on;
@@ -139,20 +179,22 @@
   }
   function sendSpin(pool, source, amount){
     if (!ws || ws.readyState !== 1) return st.textContent = 'нет связи';
+    if (pending >= limit) return st.textContent = 'нельзя: лимит активных заданий';
     ws.send(JSON.stringify({
       type:'spin', pool, source, amount,
       name: nameInput.value.trim()
     }));
-    st.textContent = 'отправлено: ' + fmtAmt({pool, source, amount});
+    st.textContent = 'отправлено';
     playLocal(pool === 'hard');
   }
 
-  document.getElementById('b1').onclick = () => sendSpin('normal', 'donate', 100);
-  document.getElementById('b2').onclick = () => sendSpin('hard',   'donate', 1000);
-  document.getElementById('b3').onclick = () => sendSpin('normal', 'points', 0);
+  b1.onclick = () => sendSpin('normal', 'donate', 100);
+  b2.onclick = () => sendSpin('hard',   'donate', 1000);
+  b3.onclick = () => sendSpin('normal', 'points', 0);
 
   function mark(done){
     if (!current) return;
+    if (!ws || ws.readyState !== 1) return st.textContent = 'нет связи';
     ws.send(JSON.stringify({
       type:'mark', id: current.id, done,
       text: current.text, who: current.who,
@@ -160,7 +202,7 @@
       pool: current.pool, source: current.source
     }));
     st.textContent = done ? '✓ отмечено: выполнено' : '✕ отмечено: не выполнено';
-    setMark(false); current = null;
+    setMark(false);
   }
   okBtn.onclick = () => mark(true);
   noBtn.onclick = () => mark(false);
@@ -169,18 +211,16 @@
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'reset' }));
     st.textContent = 'история сброшена';
   };
-
-  panelBtn.onclick = () => {
-    panelOn = !panelOn;
-    panelBtn.textContent = 'Панель: ' + (panelOn ? 'вкл' : 'выкл');
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'panel', on: panelOn }));
+  document.getElementById('ask').onclick = () => {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'askstate' }));
+    st.textContent = 'запрошено состояние';
   };
 
   sndBox.onchange = () => {
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'sound', on: sndBox.checked }));
   };
 
-  /* резервный звук на самом телефоне */
+  /* резервный звук на телефоне */
   let actx = null, master = null, nb = null;
   function initAudio(){
     if (actx) return actx;
