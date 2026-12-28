@@ -15,6 +15,18 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
 
+  if (url.pathname === '/mark' && req.method === 'GET') {
+    if (url.searchParams.get('token') !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
+    const requestedId = url.searchParams.get('id');
+    const entry = requestedId ? entries.get(requestedId) : [...entries.values()].reverse().find(e => e.done === null);
+    if (!entry) { res.writeHead(404, { 'content-type':'application/json' }); return res.end(JSON.stringify({ ok:false, error:'no active quest' })); }
+    const done = url.searchParams.get('done') === 'true' || url.searchParams.get('done') === '1';
+    entry.done = done;
+    broadcast({ type:'mark', id:entry.id, done, text:entry.text, who:entry.who, amountLabel:entry.amountLabel, pool:entry.pool, source:entry.source, penalty:entry.penalty });
+    res.writeHead(200, { 'content-type':'application/json' });
+    return res.end(JSON.stringify({ ok:true, id:entry.id, done }));
+  }
+
   if (url.pathname === '/trigger' && req.method === 'POST') {
     if (url.searchParams.get('token') !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
     let body = '';
