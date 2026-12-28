@@ -1,70 +1,193 @@
 <!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Пульт рулетки</title>
 <style>
-  body{margin:0;min-height:100vh;display:grid;place-items:center;box-sizing:border-box;padding:16px;
-       background:#0b0b12;color:#fff6e2;font:16px system-ui}
-  .wrap{display:grid;gap:14px;width:100%;max-width:440px}
-  button{font:700 20px system-ui;padding:22px;border-radius:18px;border:2px solid #f3c766;
-         background:#a80f18;color:#fff6e2}
-  button.hard{background:#0d6b3f}
-  input[type=text]{padding:14px;border-radius:12px;border:1px solid #555;background:#15151f;
-                   color:#fff;font:16px system-ui}
-  .row{display:flex;gap:10px;align-items:center;opacity:.85;font-size:15px}
-  #st{opacity:.75;font-size:14px;text-align:center}
+  :root{ --gold:#f3c766; --cream:#fff6e2; }
+  html,body{
+    margin:0; min-height:100%;
+    background: radial-gradient(120% 120% at 50% 0%, #1b1330 0%, #0a0710 70%);
+    color:var(--cream);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .wrap{ max-width:460px; margin:0 auto; padding:14px; display:flex; flex-direction:column; gap:12px; }
+  .glass{
+    background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.05)), rgba(28,20,44,.55);
+    border:1px solid rgba(255,255,255,.22);
+    border-radius:20px;
+    box-shadow:0 12px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.38);
+    backdrop-filter:blur(22px) saturate(180%);
+    -webkit-backdrop-filter:blur(22px) saturate(180%);
+  }
+  .pad{ padding:12px 14px; }
+  #st{ text-align:center; font-size:14px; opacity:.8 }
+  label{ display:block; font-size:12px; letter-spacing:.12em; text-transform:uppercase; opacity:.65; margin-bottom:6px }
+  input[type=text]{
+    width:100%; box-sizing:border-box; padding:12px 14px; border-radius:12px;
+    border:1px solid rgba(255,255,255,.18); background:rgba(0,0,0,.25);
+    color:#fff; font:600 18px system-ui;
+  }
+  .btns{ display:grid; grid-template-columns:1fr 1fr; gap:10px }
+  .btns.three{ grid-template-columns:1fr 1fr 1fr }
+  .btn{
+    padding:16px 10px; border-radius:18px; border:1px solid rgba(255,255,255,.25);
+    font:800 17px system-ui; color:#fff; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    background: rgba(168,15,24,.6);
+    transition:transform .15s ease, filter .2s ease;
+  }
+  .btn small{ font:600 11px system-ui; opacity:.8; text-transform:uppercase; letter-spacing:.08em }
+  .btn:active{ transform:scale(.96); filter:brightness(1.15) }
+  .btn.hard{ background: rgba(13,107,63,.65); border-color:rgba(255,224,138,.6) }
+  .btn.pts{ background: rgba(100,60,160,.6) }
+  .btn.ok{ background: rgba(31,157,85,.65); grid-column:span 1 }
+  .btn.fail{ background: rgba(192,57,43,.6) }
+  .btn.ghost{ background: rgba(255,255,255,.08); font-size:14px; padding:14px 10px }
+  .btn:disabled{ opacity:.4 }
+  .cur-text{ font-weight:800; font-size:19px; line-height:1.25; min-height:1.2em }
+  .cur-meta{ margin-top:6px; font-size:14px; color:var(--gold); font-weight:700 }
+  .lbl{ font-size:11px; letter-spacing:.14em; text-transform:uppercase; opacity:.6; margin-bottom:6px }
+  .row{ display:flex; gap:10px; align-items:center; font-size:14px; opacity:.85 }
 </style></head>
 <body>
 <div class="wrap">
   <div id="st">подключение…</div>
-  <input type="text" id="name" placeholder="ник / кто задонатил (необязательно)">
-  <button id="b1">Обычная — 100 ₽ / 3000 баллов</button>
-  <button id="b2" class="hard">Сложный квест — 1000 ₽</button>
+
+  <div class="glass pad">
+    <label>Кто крутит</label>
+    <input type="text" id="name" placeholder="ник (необязательно)">
+  </div>
+
+  <div class="btns three">
+    <button class="btn glass" id="b1">100 ₽<small>обычная</small></button>
+    <button class="btn hard glass" id="b2">1000 ₽<small>сложный</small></button>
+    <button class="btn pts glass" id="b3">3000<small>баллов</small></button>
+  </div>
+
+  <div class="glass pad">
+    <div class="lbl">Сейчас</div>
+    <div id="curText" class="cur-text">—</div>
+    <div id="curMeta" class="cur-meta"></div>
+  </div>
+
+  <div class="btns">
+    <button class="btn ok glass" id="ok" disabled>✓ Выполнено</button>
+    <button class="btn fail glass" id="no" disabled>✕ Не выполнено</button>
+  </div>
+
+  <div class="btns">
+    <button class="btn ghost glass" id="reset">Сброс истории</button>
+    <button class="btn ghost glass" id="panel">Панель: вкл</button>
+  </div>
+
   <label class="row"><input type="checkbox" id="snd" checked> звук из оверлея</label>
-  <label class="row"><input type="checkbox" id="loc"> звук с этого телефона (если Moblin не ловит)</label>
+  <label class="row"><input type="checkbox" id="loc"> звук с этого телефона</label>
 </div>
+
 <script>
 (() => {
   'use strict';
-  const SPIN_MS = 5200, STEP = 45;
+  const SPIN_MS = 5200, STEP = 60;
   const st = document.getElementById('st');
+  const nameInput = document.getElementById('name');
+  const curText = document.getElementById('curText');
+  const curMeta = document.getElementById('curMeta');
+  const okBtn = document.getElementById('ok');
+  const noBtn = document.getElementById('no');
   const sndBox = document.getElementById('snd');
   const locBox = document.getElementById('loc');
-  let ws;
+  const panelBtn = document.getElementById('panel');
 
-  /* --- связь --- */
+  let ws = null, current = null, panelOn = true;
+
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   function open(){
     ws = new WebSocket(proto + '://' + location.host + '/ws');
     ws.onopen = () => st.textContent = 'на связи';
     ws.onclose = () => { st.textContent = 'нет связи, переподключение…'; setTimeout(open, 1500); };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.type === 'spin'){
+        curText.textContent = '…крутится';
+        curMeta.textContent = (m.name || 'Аноним') + ' · ' + fmtAmt(m);
+        current = null; setMark(false);
+      } else if (m.type === 'picked'){
+        current = {
+          id: m.id, text: m.text, who: m.who || '',
+          amountLabel: m.amountLabel || '', pool: m.pool, source: m.source
+        };
+        curText.textContent = m.text;
+        curMeta.textContent = (m.who || 'Аноним') + ' · ' + (m.amountLabel || '');
+        setMark(true);
+      } else if (m.type === 'mark'){
+        setMark(false); current = null;
+      }
+    };
   }
   open();
 
-  function send(pool){
+  function fmtAmt(m){
+    if (m.source === 'points') return '3000 баллов';
+    if (m.pool === 'hard') return '1000 ₽';
+    return (Number(m.amount) || 100) + ' ₽';
+  }
+  function setMark(on){
+    okBtn.disabled = !on;
+    noBtn.disabled = !on;
+  }
+  function sendSpin(pool, source, amount){
     if (!ws || ws.readyState !== 1) return st.textContent = 'нет связи';
     ws.send(JSON.stringify({
-      type: 'spin', pool, source: 'donate',
-      name: document.getElementById('name').value.trim()
+      type:'spin', pool, source, amount,
+      name: nameInput.value.trim()
     }));
-    st.textContent = 'отправлено: ' + pool;
+    st.textContent = 'отправлено: ' + fmtAmt({pool, source, amount});
     playLocal(pool === 'hard');
   }
-  document.getElementById('b1').onclick = () => send('normal');
-  document.getElementById('b2').onclick = () => send('hard');
-  sndBox.onchange = () => {
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'sound', on: sndBox.checked }));
+
+  document.getElementById('b1').onclick = () => sendSpin('normal', 'donate', 100);
+  document.getElementById('b2').onclick = () => sendSpin('hard',   'donate', 1000);
+  document.getElementById('b3').onclick = () => sendSpin('normal', 'points', 0);
+
+  function mark(done){
+    if (!current) return;
+    ws.send(JSON.stringify({
+      type:'mark', id: current.id, done,
+      text: current.text, who: current.who,
+      amountLabel: current.amountLabel,
+      pool: current.pool, source: current.source
+    }));
+    st.textContent = done ? '✓ отмечено: выполнено' : '✕ отмечено: не выполнено';
+    setMark(false); current = null;
+  }
+  okBtn.onclick = () => mark(true);
+  noBtn.onclick = () => mark(false);
+
+  document.getElementById('reset').onclick = () => {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'reset' }));
+    st.textContent = 'история сброшена';
   };
 
-  /* --- резервный звук на самом телефоне --- */
+  panelBtn.onclick = () => {
+    panelOn = !panelOn;
+    panelBtn.textContent = 'Панель: ' + (panelOn ? 'вкл' : 'выкл');
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'panel', on: panelOn }));
+  };
+
+  sndBox.onchange = () => {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'sound', on: sndBox.checked }));
+  };
+
+  /* резервный звук на самом телефоне */
   let actx = null, master = null, nb = null;
   function initAudio(){
     if (actx) return actx;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     actx = new AC();
-    master = actx.createGain(); master.gain.value = 0.5;
+    master = actx.createGain(); master.gain.value = 0.45;
     master.connect(actx.destination);
     const len = Math.floor(actx.sampleRate * 0.5);
     nb = actx.createBuffer(1, len, actx.sampleRate);
