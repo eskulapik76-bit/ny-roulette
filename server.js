@@ -4,6 +4,10 @@ import { WebSocketServer } from 'ws';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.TOKEN || 'change-me';
+const TWITCH_CLIENT_ID = process.env.TWITCH_CLIENT_ID || '';
+const TWITCH_ACCESS_TOKEN = process.env.TWITCH_ACCESS_TOKEN || '';
+const TWITCH_BROADCASTER_ID = process.env.TWITCH_BROADCASTER_ID || '';
+const TWITCH_POINTS_PER_VOTE = Math.max(1, Number(process.env.TWITCH_POINTS_PER_VOTE || 100));
 const FILES = { '/': 'index.html', '/index.html': 'index.html', '/control': 'control.html' };
 
 const server = http.createServer(async (req, res) => {
@@ -48,6 +52,18 @@ function broadcast(m){
 const PASS = new Set(['picked','mark','reset','sound','state','blocked','askstate']);
 const entries = new Map();
 
+async function createTwitchPoll(quest){
+  const title = ('Получится выполнить квест? ' + quest.text).slice(0, 60);
+  const response = await fetch('https://api.twitch.tv/helix/polls', {
+    method:'POST',
+    headers:{ 'Client-Id':TWITCH_CLIENT_ID, Authorization:'Bearer ' + TWITCH_ACCESS_TOKEN, 'Content-Type':'application/json' },
+    body:JSON.stringify({ broadcaster_id:TWITCH_BROADCASTER_ID, title,
+      choices:[{title:'Да, получится!'},{title:'Не получится'}], duration:60,
+      channel_points_voting_enabled:true, channel_points_per_vote:TWITCH_POINTS_PER_VOTE })
+  });
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' ' + (await response.text()).slice(0,300));
+}
+
 wss.on('connection', ws => {
   ws.send(JSON.stringify({ type: 'hello' }));
   ws.send(JSON.stringify({ type: 'history', entries: [...entries.values()] }));
@@ -61,6 +77,7 @@ wss.on('connection', ws => {
       entries.set(m.id, { id:m.id, text:m.text, who:m.who, amountLabel:m.amountLabel, done:null });
       while (entries.size > 40) entries.delete(entries.keys().next().value);
       broadcast(m);
+      if (TWITCH_CLIENT_ID && TWITCH_ACCESS_TOKEN && TWITCH_BROADCASTER_ID) createTwitchPoll(m).catch(err => console.error('Twitch poll failed:', err.message));
     } else if (m.type === 'mark'){
       if (entries.has(m.id)) entries.get(m.id).done = !!m.done;
       broadcast(m);
