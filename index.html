@@ -81,6 +81,9 @@
   body[data-panel="notifications"] .pb-num{width:30px;height:30px;font-size:12px}
   body[data-panel="notifications"] .pb-txt{font-size:14px;line-height:1.3}
   body[data-panel="notifications"] .pb-who{font-size:11px}
+  .pb-time{flex:0 0 auto;font-size:11px;font-weight:900;color:#fff;background:rgba(255,255,255,.14);padding:5px 8px;border-radius:999px}
+  .pb-time.urgent{background:rgba(220,60,60,.65);animation:timePulse .7s infinite alternate}
+  @keyframes timePulse{to{transform:scale(1.08);filter:brightness(1.4)}}
   body[data-panel="notifications"] .pb-empty{padding:14px;font-size:14px}
   body[data-panel="notifications"] #toasts{position:relative;inset:auto;width:min(440px,calc(100vw - 28px));margin:0 14px}
   body[data-panel="notifications"] .toast{padding:14px;border-radius:20px}
@@ -481,6 +484,19 @@
     ["Поздравь ларёк", "Поздравь продавца из ближайшего ларька"]
   ];
 
+  const TIMED = [
+    ["Скороговорка на время", "Три раза без ошибки произнеси скороговорку", 30, "Скажи следующую фразу голосом робота"],
+    ["Чат-комплимент", "Скажи чату три разных искренних комплимента", 40, "Следующий квест начни с торжественного поклона"],
+    ["Мини-репортаж", "За минуту найди вокруг себя предмет и продай его как ведущий телемагазина", 60, "Объяви смешную рекламу своего носка"],
+    ["Танец-пауза", "Танцуй под музыку чата 20 секунд", 45, "Следующие 30 секунд говори рифмами"],
+    ["Угадай слово", "Попроси чат загадать слово и угадай его максимум за три вопроса", 60, "Изобрази драматичное расстройство"],
+    ["Три эмоции", "Произнеси одну фразу сначала радостно, потом испуганно и затем как злодей", 35, "Следующую минуту будь чрезмерно вежлив"],
+    ["Башня из подручного", "Сложи башню из трёх безопасных предметов рядом", 45, "Обратись к башне как к важному гостю"],
+    ["Селфи-поза", "Замри в смешной позе, пока чат делает скриншот", 30, "Следующий квест объяви шёпотом"],
+    ["Экспресс-история", "Придумай историю из трёх слов от чата", 60, "Расскажи следующую реплику как сказочник"],
+    ["Угадай звук", "Изобрази звук предмета рядом, чтобы чат угадал", 40, "Сделай торжественный поклон камере"]
+  ];
+
   /* ---------------- челленджи (20 сложных) ---------------- */
   const HARD = [
     ["Хоровод из 5 человек", "Собери хоровод минимум из пяти человек"],
@@ -518,6 +534,12 @@
   const fx = $('#fx'), fctx = fx.getContext('2d');
   const pendingBar = $('#pendingBar'), pendingListEl = $('#pendingList');
   const pbCount = $('#pbCount'), pbDone = $('#pbDone');
+  setInterval(() => {
+    document.querySelectorAll('.pb-time[data-deadline]').forEach(el => {
+      const left = Math.max(0, Math.ceil((Number(el.dataset.deadline) - Date.now()) / 1000));
+      el.textContent = '⏱ ' + left + 'с'; el.classList.toggle('urgent', left <= 10);
+    });
+  }, 250);
   const toastsEl = $('#toasts'), blockedEl = $('#blocked');
 
   /* ---------------- звук ---------------- */
@@ -729,7 +751,8 @@
         row.dataset.id = e.id;
         row.innerHTML =
           '<span class="pb-num">' + (i + 1) + '</span>' +
-          '<span class="pb-txt">' + esc(e.text) + '</span>' +
+          '<span class="pb-txt">' + esc(e.text) + (e.penalty ? '<br><small>Не успеешь: ' + esc(e.penalty) + '</small>' : '') + '</span>' +
+          (e.deadline ? '<span class="pb-time" data-deadline="' + e.deadline + '"></span>' : '') +
           '<span class="pb-who">' + esc((e.who || 'Аноним') + ' · ' + (e.amountLabel || '')) + '</span>';
         pendingListEl.appendChild(row);
       });
@@ -817,8 +840,9 @@
     const pend = pendingCount();
     if (pend >= PENDING_LIMIT){ refuse(pend); return; }
 
-    const pool = payload.pool === 'hard' ? 'hard' : 'normal';
-    const list = pool === 'hard' ? HARD : NORMAL;
+    const timed = payload.pool === 'timed';
+    const pool = timed ? 'timed' : payload.pool === 'hard' ? 'hard' : 'normal';
+    const list = timed ? TIMED : pool === 'hard' ? HARD : (rand(5) === 0 ? TIMED : NORMAL);
     const id = payload.id || rid();
 
     const win = rand(list.length);
@@ -842,11 +866,12 @@
     ribbon.classList.toggle('hard', pool === 'hard');
 
     const entry = {
-      id, text: chosen[1], who, amountLabel: amt,
-      pool, source: payload.source || 'donate', ts: Date.now(), done: null
+      id, text: chosen[1], who, amountLabel: amt, pool,
+      timed, timeLimit:timed ? chosen[2] : 0, penalty:timed ? chosen[3] : '',
+      source: payload.source || 'donate', ts: Date.now(), deadline:0, done:null
     };
+    if (!timed) entry.timed = false;
     addEntry(entry);
-    send({ type:'picked', id, text: chosen[1], who, amountLabel: amt, pool, source: payload.source || 'donate' });
 
     /* сброс анимаций */
     wheelCv.style.transform = 'rotate(0deg)';
@@ -870,6 +895,7 @@
     await animateSpin(0, target, CFG.spinMs, p => Snd.tick(p));
     await sleep(120);
     Snd.settle();
+    send({ type:'picked', ...entry });
 
     /* результат */
     stage.classList.remove('spinning');
@@ -929,10 +955,10 @@
         let m; try { m = JSON.parse(e.data); } catch { return; }
         if (m.type === 'spin') { if (panel !== 'notifications') enqueue(m); }
         else if (m.type === 'picked'){
-          if (panel === 'notifications' && !hist.some(x => x.id === m.id)){
-            hist = [{ id:m.id, text:m.text, who:m.who || '', amountLabel:m.amountLabel || '', pool:m.pool, source:m.source, ts:Date.now(), done:null }, ...hist].slice(0,40);
-            saveHist(); renderPending();
-          }
+          const existing = hist.find(x => x.id === m.id);
+          if (existing) Object.assign(existing, m);
+          else hist = [{ ...m, ts:Date.now(), done:null }, ...hist].slice(0,40);
+          saveHist(); renderPending();
         }
         else if (m.type === 'history'){
           const remote = (m.entries || []).map(e => ({ ...e, ts:e.ts || Date.now() }));

@@ -52,6 +52,16 @@ function broadcast(m){
 const PASS = new Set(['picked','mark','reset','sound','state','blocked','askstate']);
 const entries = new Map();
 
+setInterval(() => {
+  const now = Date.now();
+  for (const entry of entries.values()){
+    if (entry.done === null && entry.deadline && entry.deadline <= now){
+      entry.done = false;
+      broadcast({ type:'mark', id:entry.id, done:false, timeout:true, penalty:entry.penalty });
+    }
+  }
+}, 500).unref();
+
 async function createTwitchPoll(quest){
   const title = ('Получится выполнить квест? ' + quest.text).slice(0, 60);
   const response = await fetch('https://api.twitch.tv/helix/polls', {
@@ -74,7 +84,9 @@ wss.on('connection', ws => {
       if (!m.id) m.id = 's' + Math.random().toString(36).slice(2) + Date.now().toString(36);
       broadcast(m);
     } else if (m.type === 'picked'){
-      entries.set(m.id, { id:m.id, text:m.text, who:m.who, amountLabel:m.amountLabel, done:null });
+      entries.set(m.id, { id:m.id, text:m.text, who:m.who, amountLabel:m.amountLabel, pool:m.pool, timed:!!m.timed, timeLimit:m.timeLimit || 0, penalty:m.penalty || '', deadline:m.timed ? Date.now() + Math.max(10, Math.min(180, Number(m.timeLimit) || 30)) * 1000 : 0, done:null });
+      m.deadline = entries.get(m.id).deadline;
+      m.penalty = entries.get(m.id).penalty;
       while (entries.size > 40) entries.delete(entries.keys().next().value);
       broadcast(m);
       if (TWITCH_CLIENT_ID && TWITCH_ACCESS_TOKEN && TWITCH_BROADCASTER_ID) createTwitchPoll(m).catch(err => console.error('Twitch poll failed:', err.message));

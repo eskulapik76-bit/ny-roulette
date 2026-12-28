@@ -65,6 +65,7 @@
   .remote-list{display:flex;flex-direction:column;gap:8px}
   .remote-item{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
   .remote-text{font-weight:700;line-height:1.3;margin-bottom:8px}
+  .remote-clock{font-size:12px;color:#ffd36c;margin:5px 0}.remote-penalty{font-size:12px;opacity:.75;margin:4px 0}
   .remote-actions{display:flex;gap:8px}.remote-actions .btn{flex:1;padding:9px;font-size:13px}
   .remote-actions .btn:disabled{display:none}
 </style></head>
@@ -94,6 +95,7 @@
     <button class="btn hard glass" id="b2" disabled>1000 ₽<small>сложный</small></button>
     <button class="btn pts glass" id="b3" disabled>3000<small>баллов</small></button>
   </div>
+  <button class="btn ghost glass" id="bt" disabled>⏱ Квест на время</button>
 
   <div class="glass pad">
     <div class="lbl">Сейчас</div>
@@ -138,8 +140,17 @@
   const b1 = document.getElementById('b1');
   const b2 = document.getElementById('b2');
   const b3 = document.getElementById('b3');
+  const bt = document.getElementById('bt');
   const remoteList = document.getElementById('remoteList');
   const active = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    remoteList.querySelectorAll('[data-deadline]').forEach(el => {
+      const left = Math.max(0, Math.ceil((Number(el.dataset.deadline) - now) / 1000));
+      el.textContent = '⏱ Осталось ' + left + ' сек';
+      el.classList.toggle('urgent', left <= 10);
+    });
+  }, 250);
 
   let ws = null, current = null;
   let pending = 0, limit = 5;
@@ -190,6 +201,8 @@
     for (const e of active.values()){
       const item = document.createElement('div'); item.className = 'remote-item';
       const text = document.createElement('div'); text.className = 'remote-text'; text.textContent = e.text;
+      if (e.deadline){ const clock = document.createElement('div'); clock.className = 'remote-clock'; clock.dataset.deadline = e.deadline; text.appendChild(clock); }
+      if (e.penalty){ const penalty = document.createElement('div'); penalty.className = 'remote-penalty'; penalty.textContent = 'Наказание: ' + e.penalty; text.appendChild(penalty); }
       const actions = document.createElement('div'); actions.className = 'remote-actions';
       for (const [done, label, cls] of [[true,'✓ Выполнено','ok'],[false,'✕ Не выполнено','fail']]){
         const button = document.createElement('button'); button.className = 'btn glass ' + cls; button.textContent = label;
@@ -201,7 +214,7 @@
   }
   function refresh(){
     const full = pending >= limit;
-    [b1, b2, b3].forEach(b => b.disabled = full);
+    [b1, b2, b3, bt].forEach(b => b.disabled = full);
     pendCountEl.textContent = pending + ' / ' + limit;
     pendCountEl.classList.toggle('full', full);
     pendHintEl.textContent = full ? 'лимит — отметь выполненные' : 'можно крутить';
@@ -225,6 +238,7 @@
   b1.onclick = () => sendSpin('normal', 'donate', 100);
   b2.onclick = () => sendSpin('hard',   'donate', 1000);
   b3.onclick = () => sendSpin('normal', 'points', 0);
+  bt.onclick = () => sendSpin('timed', 'timed', 0);
 
   function mark(done){
     if (!current) return;
