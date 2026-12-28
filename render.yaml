@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: ny-roulette
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: TOKEN
+        generateValue: true
