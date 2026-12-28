@@ -45,6 +45,9 @@
 
   body[data-panel="wheel"] #pendingBar, body[data-panel="wheel"] #toasts{display:none}
   body[data-panel="wheel"] #stage{padding-bottom:0}
+  body[data-panel="wheel"] #fx{display:none}
+  body[data-panel="wheel"] .glass{backdrop-filter:none;-webkit-backdrop-filter:none}
+  body[data-panel="wheel"] .halo{display:none}
   body[data-panel="notifications"] #stage, body[data-panel="notifications"] #blocked{display:none}
   body[data-panel="notifications"]{overflow:auto}
   body[data-panel="notifications"] #pendingBar{
@@ -176,21 +179,21 @@
   .halo{
     position:absolute; inset:-14%; border-radius:50%;
     background:radial-gradient(circle, rgba(255,196,84,.38) 0%, rgba(255,196,84,0) 62%);
-    filter:blur(2vmin); animation:pulse 2.8s ease-in-out infinite;
+    filter:none;
   }
   @keyframes pulse{ 0%,100%{transform:scale(1); opacity:.85} 50%{transform:scale(1.06); opacity:1} }
 
   #wheel{
     width:100%; height:100%; border-radius:50%;
     transform-origin:50% 50%; will-change:transform;
-    filter:drop-shadow(0 0 3.2vmin rgba(255,190,80,.4));
+    filter:none;
   }
   .pointer{
     position:absolute; top:-2.2%; left:50%; transform:translateX(-50%);
     width:0; height:0;
     border-left:4vmin solid transparent; border-right:4vmin solid transparent;
     border-top:6.5vmin solid var(--gold); z-index:3;
-    filter:drop-shadow(0 0 1.6vmin rgba(255,190,80,.9));
+    filter:none;
   }
   .hub{
     position:absolute; width:20%; height:20%; border-radius:50%;
@@ -653,7 +656,7 @@
 
   function drawWheel(items){
     lastItems = items;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = 1;
     const size = wheelCv.clientWidth || 320;
     wheelCv.width = Math.round(size * dpr);
     wheelCv.height = Math.round(size * dpr);
@@ -885,7 +888,6 @@
 
     /* появление сверху */
     stage.classList.add('show');
-    fxStart();
     Snd.whoosh();
     await sleep(1000);
 
@@ -918,7 +920,6 @@
     stage.classList.remove('show');
     await sleep(540);
     stage.classList.remove('result', 'spinning');
-    fxStop();
   }
 
   const queue = [];
@@ -997,8 +998,7 @@
     });
   }
 
-  addEventListener('resize', () => { resizeFx(); if (lastItems) drawWheel(lastItems); });
-  resizeFx();
+  addEventListener('resize', () => { if (lastItems) drawWheel(lastItems); });
   renderPending();
   pendingBar.classList.add('show');
   connect();
