@@ -48,17 +48,33 @@
   body[data-panel="notifications"] #stage, body[data-panel="notifications"] #blocked{display:none}
   body[data-panel="notifications"]{overflow:auto}
   body[data-panel="notifications"] #pendingBar{
-    position:relative; left:auto; right:auto; bottom:auto; width:min(520px,94vw);
-    height:auto; min-height:120px; max-height:80vh; margin:2vmin; padding:16px;
-    border-radius:24px; opacity:1; transform:none; overflow:auto;
+    position:relative; left:auto; right:auto; bottom:auto; width:min(440px,calc(100vw - 28px));
+    height:auto; min-height:100px; max-height:88vh; margin:14px; padding:14px;
+    border-radius:26px; opacity:1; transform:none; overflow:hidden;
+    background:linear-gradient(145deg,rgba(255,255,255,.24),rgba(255,255,255,.07) 42%,rgba(18,20,32,.58)),rgba(27,30,44,.52);
+    border-color:rgba(255,255,255,.3); box-shadow:0 18px 55px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.48);
   }
-  body[data-panel="notifications"] .pb-list{overflow:auto; gap:10px}
-  body[data-panel="notifications"] .pb-item{padding:10px 12px; border-radius:16px;
-    background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.12)}
-  body[data-panel="notifications"] .pb-num{width:28px;height:28px}
-  body[data-panel="notifications"] .pb-txt{font-size:15px}
-  body[data-panel="notifications"] .pb-who{font-size:12px}
-  body[data-panel="notifications"] #toasts{position:relative; inset:auto; width:min(520px,94vw); margin:0 2vmin}
+  body[data-panel="notifications"] .pb-head{padding:2px 3px 10px}
+  body[data-panel="notifications"] .pb-title{font-size:12px;letter-spacing:.11em;color:#fff;text-shadow:none}
+  body[data-panel="notifications"] .pb-meta{font-size:12px}
+  body[data-panel="notifications"] .pb-list{overflow:auto;gap:9px}
+  body[data-panel="notifications"] .pb-item{
+    padding:12px 13px;border-radius:19px;gap:11px;
+    background:linear-gradient(135deg,rgba(255,255,255,.2),rgba(255,255,255,.07)),rgba(38,40,52,.42);
+    border:1px solid rgba(255,255,255,.22);box-shadow:0 5px 18px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.25);
+    backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);
+    animation:notificationIn .48s cubic-bezier(.2,.8,.2,1) both;
+  }
+  body[data-panel="notifications"] .pb-item.leaving{animation:notificationOut .32s ease-in both;pointer-events:none}
+  @keyframes notificationIn{from{opacity:0;transform:translateY(14px) scale(.96);filter:blur(5px)}to{opacity:1;transform:none;filter:blur(0)}}
+  @keyframes notificationOut{to{opacity:0;transform:translateX(28px) scale(.94);filter:blur(5px);max-height:0;margin:0;padding-top:0;padding-bottom:0}}
+  body[data-panel="notifications"] .pb-num{width:30px;height:30px;font-size:12px}
+  body[data-panel="notifications"] .pb-txt{font-size:14px;line-height:1.3}
+  body[data-panel="notifications"] .pb-who{font-size:11px}
+  body[data-panel="notifications"] .pb-empty{padding:14px;font-size:14px}
+  body[data-panel="notifications"] #toasts{position:relative;inset:auto;width:min(440px,calc(100vw - 28px));margin:0 14px}
+  body[data-panel="notifications"] .toast{padding:14px;border-radius:20px}
+  @media(prefers-reduced-motion:reduce){body[data-panel="notifications"] .pb-item{animation:none}}
 
   /* ---------- сцена ---------- */
   #stage{
@@ -700,6 +716,7 @@
       list.forEach((e, i) => {
         const row = document.createElement('div');
         row.className = 'pb-item';
+        row.dataset.id = e.id;
         row.innerHTML =
           '<span class="pb-num">' + (i + 1) + '</span>' +
           '<span class="pb-txt">' + esc(e.text) + '</span>' +
@@ -722,7 +739,13 @@
     if (!e && fallback){ e = fallback; hist = [e, ...hist].slice(0, 40); }
     if (!e) return;
     e.done = !!done;
-    saveHist(); renderPending(); toast(e);
+    saveHist();
+    if (panel === 'notifications'){
+      const row = [...pendingListEl.children].find(el => el.dataset.id === id);
+      if (row){ row.classList.add('leaving'); setTimeout(renderPending, 340); }
+      else renderPending();
+    } else renderPending();
+    toast(e);
   }
 
   function toast(e){
@@ -891,7 +914,17 @@
       ws.onmessage = e => {
         Snd.unlock();
         let m; try { m = JSON.parse(e.data); } catch { return; }
-        if (m.type === 'spin') enqueue(m);
+        if (m.type === 'spin') { if (panel !== 'notifications') enqueue(m); }
+        else if (m.type === 'picked'){
+          if (panel === 'notifications' && !hist.some(x => x.id === m.id)){
+            hist = [{ id:m.id, text:m.text, who:m.who || '', amountLabel:m.amountLabel || '', pool:m.pool, source:m.source, ts:Date.now(), done:null }, ...hist].slice(0,40);
+            saveHist(); renderPending();
+          }
+        }
+        else if (m.type === 'history'){
+          const remote = (m.entries || []).map(e => ({ ...e, ts:e.ts || Date.now() }));
+          if (panel === 'notifications') { hist = remote; saveHist(); renderPending(); }
+        }
         else if (m.type === 'mark'){
           const fb = m.text ? {
             id: m.id, text: m.text, who: m.who || '',

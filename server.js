@@ -46,15 +46,26 @@ function broadcast(m){
 }
 
 const PASS = new Set(['picked','mark','reset','sound','state','blocked','askstate']);
+const entries = new Map();
 
 wss.on('connection', ws => {
   ws.send(JSON.stringify({ type: 'hello' }));
+  ws.send(JSON.stringify({ type: 'history', entries: [...entries.values()] }));
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw.toString()); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (m.type === 'spin'){
       if (!m.id) m.id = 's' + Math.random().toString(36).slice(2) + Date.now().toString(36);
       broadcast(m);
+    } else if (m.type === 'picked'){
+      entries.set(m.id, { id:m.id, text:m.text, who:m.who, amountLabel:m.amountLabel, done:null });
+      while (entries.size > 40) entries.delete(entries.keys().next().value);
+      broadcast(m);
+    } else if (m.type === 'mark'){
+      if (entries.has(m.id)) entries.get(m.id).done = !!m.done;
+      broadcast(m);
+    } else if (m.type === 'reset'){
+      entries.clear(); broadcast(m);
     } else if (PASS.has(m.type)){
       broadcast(m);
     }
