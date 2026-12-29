@@ -285,12 +285,13 @@ async function connectDonationAlerts(){
         return null;
       }
       const payload=publication.data;
+      if (payload?.info) return;
       const donation=findDonation(payload);
       if (donation) {
         console.log('DonationAlerts event received:',{id:donation.id,amount:donation.amount,currency:donation.currency});
         triggerDonation(donation,'donationalerts');
       } else {
-        console.log('DonationAlerts publication without donation fields:',{reason:payload?.reason||payload?.data?.reason,keys:Object.keys(payload||{})});
+        console.log('DonationAlerts unknown publication:',{reason:payload?.reason||payload?.data?.reason,keys:Object.keys(payload||{})});
       }
     }
   });
