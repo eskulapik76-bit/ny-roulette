@@ -17,7 +17,9 @@ services:
         sync: false
       - key: TWITCH_POINTS_PER_VOTE
         value: "100"
-      - key: TWITCH_CLIENT_SECRET
+      - key: TWITCH_REDEEM_CLIENT_ID
+        sync: false
+      - key: TWITCH_REDEEM_CLIENT_SECRET
         sync: false
       - key: TWITCH_REWARD_TITLE
         value: "Квест — 3000 баллов"
