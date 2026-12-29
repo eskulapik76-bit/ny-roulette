@@ -275,13 +275,22 @@ async function connectDonationAlerts(){
     }
     const publication=message.push?.pub || (message.result?.type===2?message.result:null) || message.result?.pub;
     if (publication?.channel===expectedChannel){
+      function findDonation(value,depth=0){
+        if (!value || typeof value!=='object' || depth>6) return null;
+        if (value.id!=null && value.amount!=null && value.currency!=null) return value;
+        for (const child of Object.values(value)) {
+          const found=findDonation(child,depth+1);
+          if (found) return found;
+        }
+        return null;
+      }
       const payload=publication.data;
-      const donation=payload?.data||payload;
-      if (donation?.id) {
+      const donation=findDonation(payload);
+      if (donation) {
         console.log('DonationAlerts event received:',{id:donation.id,amount:donation.amount,currency:donation.currency});
         triggerDonation(donation,'donationalerts');
       } else {
-        console.log('DonationAlerts publication without donation id');
+        console.log('DonationAlerts publication without donation fields:',{reason:payload?.reason||payload?.data?.reason,keys:Object.keys(payload||{})});
       }
     }
   });
