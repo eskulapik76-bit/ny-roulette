@@ -23,7 +23,9 @@ services:
         sync: false
       - key: TWITCH_REWARD_TITLE
         value: "Квест — 3000 баллов"
-      - key: TWITCH_REFRESH_TOKEN
+      - key: TWITCH_REDEEM_ACCESS_TOKEN
+        sync: false
+      - key: TWITCH_REDEEM_REFRESH_TOKEN
         sync: false
       - key: TWITCH_REWARD_ID
         sync: false
