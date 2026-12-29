@@ -17,3 +17,11 @@ services:
         sync: false
       - key: TWITCH_POINTS_PER_VOTE
         value: "100"
+      - key: TWITCH_CLIENT_SECRET
+        sync: false
+      - key: TWITCH_REWARD_TITLE
+        value: "Квест — 3000 баллов"
+      - key: TWITCH_REFRESH_TOKEN
+        sync: false
+      - key: TWITCH_REWARD_ID
+        sync: false

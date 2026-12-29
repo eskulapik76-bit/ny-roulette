@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.TOKEN || 'change-me';
@@ -8,12 +8,44 @@ const TWITCH_CLIENT_ID = process.env.TWITCH_CLIENT_ID || '';
 const TWITCH_ACCESS_TOKEN = process.env.TWITCH_ACCESS_TOKEN || '';
 const TWITCH_BROADCASTER_ID = process.env.TWITCH_BROADCASTER_ID || '';
 const TWITCH_POINTS_PER_VOTE = Math.max(1, Number(process.env.TWITCH_POINTS_PER_VOTE || 100));
+const TWITCH_CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET || '';
+const TWITCH_REWARD_TITLE = process.env.TWITCH_REWARD_TITLE || 'Квест — 3000 баллов';
+const TWITCH_REDIRECT_URI = 'https://ny-roulette.onrender.com/twitch/callback';
+let twitchAccessToken = process.env.TWITCH_ACCESS_TOKEN || '';
+let twitchRefreshToken = process.env.TWITCH_REFRESH_TOKEN || '';
+let twitchUserId = process.env.TWITCH_BROADCASTER_ID || '';
+let twitchRewardId = process.env.TWITCH_REWARD_ID || '';
+let twitchSocket = null;
 const FILES = { '/': 'index.html', '/index.html': 'index.html', '/control': 'control.html' };
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
 
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
+
+  if (url.pathname === '/twitch/connect') {
+    if (!TWITCH_CLIENT_ID || !TWITCH_CLIENT_SECRET) { res.writeHead(503); return res.end('Add TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET in Render Environment first.'); }
+    const auth = new URL('https://id.twitch.tv/oauth2/authorize');
+    auth.search = new URLSearchParams({ client_id:TWITCH_CLIENT_ID, redirect_uri:TWITCH_REDIRECT_URI, response_type:'code', scope:'channel:read:redemptions channel:manage:polls', force_verify:'true' });
+    res.writeHead(302, { location:auth.toString() }); return res.end();
+  }
+
+  if (url.pathname === '/twitch/callback') {
+    const code = url.searchParams.get('code');
+    if (!code) { res.writeHead(400); return res.end('Twitch authorization cancelled.'); }
+    const r = await fetch('https://id.twitch.tv/oauth2/token', { method:'POST', headers:{'content-type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ client_id:TWITCH_CLIENT_ID, client_secret:TWITCH_CLIENT_SECRET, code, grant_type:'authorization_code', redirect_uri:TWITCH_REDIRECT_URI }) });
+    const d = await r.json();
+    if (!r.ok) { res.writeHead(502); return res.end('Twitch auth failed; check Render Logs.'); }
+    twitchAccessToken=d.access_token; twitchRefreshToken=d.refresh_token||'';
+    const u=await fetch('https://api.twitch.tv/helix/users',{headers:{'Client-Id':TWITCH_CLIENT_ID,Authorization:'Bearer '+twitchAccessToken}}); const ud=await u.json();
+    twitchUserId=ud.data?.[0]?.id||'';
+    const rr=await fetch('https://api.twitch.tv/helix/channel_points/custom_rewards?broadcaster_id='+twitchUserId,{headers:{'Client-Id':TWITCH_CLIENT_ID,Authorization:'Bearer '+twitchAccessToken}}); const rd=await rr.json();
+    twitchRewardId=rd.data?.find(x=>x.title===TWITCH_REWARD_TITLE)?.id||'';
+    if (!twitchUserId || !twitchRewardId) { res.writeHead(400); return res.end('Reward not found. Check its exact title and Twitch OAuth permissions.'); }
+    await connectTwitchEvents();
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
+    return res.end('<h2>Twitch authorized</h2><p>Copy these values to Render → Environment. Keep this page private.</p><pre>TWITCH_ACCESS_TOKEN='+twitchAccessToken+'\nTWITCH_REFRESH_TOKEN='+twitchRefreshToken+'\nTWITCH_BROADCASTER_ID='+twitchUserId+'\nTWITCH_REWARD_ID='+twitchRewardId+'</pre>');
+  }
 
   if (url.pathname === '/mark' && req.method === 'GET') {
     if (url.searchParams.get('token') !== TOKEN) { res.writeHead(403); return res.end('forbidden'); }
@@ -74,12 +106,32 @@ setInterval(() => {
   }
 }, 500).unref();
 
+async function connectTwitchEvents(){
+  if (!twitchAccessToken || !twitchUserId || !twitchRewardId) return;
+  twitchSocket?.close();
+  const ws=new WebSocket('wss://eventsub.wss.twitch.tv/ws'); twitchSocket=ws;
+  ws.on('message',async raw=>{
+    let m; try { m=JSON.parse(raw.toString()); } catch { return; }
+    const type=m.metadata?.message_type;
+    if (type==='session_welcome'){
+      const r=await fetch('https://api.twitch.tv/helix/eventsub/subscriptions',{method:'POST',headers:{'Client-Id':TWITCH_CLIENT_ID,Authorization:'Bearer '+twitchAccessToken,'Content-Type':'application/json'},body:JSON.stringify({type:'channel.channel_points_custom_reward_redemption.add',version:'1',condition:{broadcaster_user_id:twitchUserId,reward_id:twitchRewardId},transport:{method:'websocket',session_id:m.payload.session.id}})});
+      if (!r.ok) console.error('Twitch EventSub subscription failed:',r.status,(await r.text()).slice(0,300));
+    } else if (type==='notification' && m.payload?.subscription?.type==='channel.channel_points_custom_reward_redemption.add'){
+      const e=m.payload.event; if(e.reward?.id===twitchRewardId) broadcast({type:'spin',pool:'normal',source:'points',amount:3000,name:e.user_name||''});
+    } else if (type==='session_reconnect'){
+      const next=new WebSocket(m.payload.session.reconnect_url); twitchSocket=next;
+    }
+  });
+  ws.on('close',()=>{if(twitchSocket===ws)setTimeout(connectTwitchEvents,5000);});
+  ws.on('error',e=>console.error('Twitch EventSub:',e.message));
+}
+
 async function createTwitchPoll(quest){
   const title = ('Получится выполнить квест? ' + quest.text).slice(0, 60);
   const response = await fetch('https://api.twitch.tv/helix/polls', {
     method:'POST',
-    headers:{ 'Client-Id':TWITCH_CLIENT_ID, Authorization:'Bearer ' + TWITCH_ACCESS_TOKEN, 'Content-Type':'application/json' },
-    body:JSON.stringify({ broadcaster_id:TWITCH_BROADCASTER_ID, title,
+    headers:{ 'Client-Id':TWITCH_CLIENT_ID, Authorization:'Bearer ' + twitchAccessToken, 'Content-Type':'application/json' },
+    body:JSON.stringify({ broadcaster_id:twitchUserId, title,
       choices:[{title:'Да, получится!'},{title:'Не получится'}], duration:60,
       channel_points_voting_enabled:true, channel_points_per_vote:TWITCH_POINTS_PER_VOTE })
   });
@@ -101,7 +153,7 @@ wss.on('connection', ws => {
       m.penalty = entries.get(m.id).penalty;
       while (entries.size > 40) entries.delete(entries.keys().next().value);
       broadcast(m);
-      if (TWITCH_CLIENT_ID && TWITCH_ACCESS_TOKEN && TWITCH_BROADCASTER_ID) createTwitchPoll(m).catch(err => console.error('Twitch poll failed:', err.message));
+      if (TWITCH_CLIENT_ID && twitchAccessToken && twitchUserId) createTwitchPoll(m).catch(err => console.error('Twitch poll failed:', err.message));
     } else if (m.type === 'mark'){
       if (entries.has(m.id)) entries.get(m.id).done = !!m.done;
       broadcast(m);
@@ -113,4 +165,7 @@ wss.on('connection', ws => {
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => console.log('ready on', PORT));
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('ready on', PORT);
+  if (twitchAccessToken && twitchUserId && twitchRewardId) connectTwitchEvents().catch(err => console.error('Twitch startup failed:', err.message));
+});
