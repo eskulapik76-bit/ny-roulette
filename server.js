@@ -26,6 +26,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
 
   if (url.pathname === '/twitch/connect') {
+    console.log('Twitch OAuth connect requested; client configured:', !!TWITCH_REDEEM_CLIENT_ID, 'secret configured:', !!TWITCH_REDEEM_CLIENT_SECRET);
     if (!TWITCH_REDEEM_CLIENT_ID || !TWITCH_REDEEM_CLIENT_SECRET) { res.writeHead(503); return res.end('Add TWITCH_REDEEM_CLIENT_ID and TWITCH_REDEEM_CLIENT_SECRET in Render Environment first.'); }
     const auth = new URL('https://id.twitch.tv/oauth2/authorize');
     auth.search = new URLSearchParams({ client_id:TWITCH_REDEEM_CLIENT_ID, redirect_uri:TWITCH_REDIRECT_URI, response_type:'code', scope:'channel:read:redemptions channel:manage:polls', force_verify:'true' });
@@ -118,10 +119,14 @@ async function connectTwitchEvents(){
     let m; try { m=JSON.parse(raw.toString()); } catch { return; }
     const type=m.metadata?.message_type;
     if (type==='session_welcome'){
+      console.log('Twitch EventSub websocket connected');
       const r=await fetch('https://api.twitch.tv/helix/eventsub/subscriptions',{method:'POST',headers:{'Client-Id':TWITCH_REDEEM_CLIENT_ID,Authorization:'Bearer '+twitchRedeemAccessToken,'Content-Type':'application/json'},body:JSON.stringify({type:'channel.channel_points_custom_reward_redemption.add',version:'1',condition:{broadcaster_user_id:twitchUserId,reward_id:twitchRewardId},transport:{method:'websocket',session_id:m.payload.session.id}})});
       if (!r.ok) console.error('Twitch EventSub subscription failed:',r.status,(await r.text()).slice(0,300));
+      else console.log('Twitch reward subscription active');
     } else if (type==='notification' && m.payload?.subscription?.type==='channel.channel_points_custom_reward_redemption.add'){
-      const e=m.payload.event; if(e.reward?.id===twitchRewardId) broadcast({type:'spin',pool:'normal',source:'points',amount:3000,name:e.user_name||''});
+      const e=m.payload.event;
+      console.log('Twitch reward redeemed:', e.reward?.title, 'by', e.user_name);
+      if(e.reward?.id===twitchRewardId) broadcast({type:'spin',pool:'normal',source:'points',amount:3000,name:e.user_name||''});
     } else if (type==='session_reconnect'){
       const next=new WebSocket(m.payload.session.reconnect_url); twitchSocket=next;
     }
@@ -171,5 +176,6 @@ wss.on('connection', ws => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('ready on', PORT);
+  console.log('Twitch reward config:', { clientId:!!TWITCH_REDEEM_CLIENT_ID, clientSecret:!!TWITCH_REDEEM_CLIENT_SECRET, accessToken:!!twitchRedeemAccessToken, broadcasterId:!!twitchUserId, rewardId:!!twitchRewardId });
   if (twitchRedeemAccessToken && twitchUserId && twitchRewardId) connectTwitchEvents().catch(err => console.error('Twitch startup failed:', err.message));
 });
