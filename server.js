@@ -35,7 +35,7 @@ function signOAuthState(provider){
 function verifyOAuthState(state,provider){
   if (typeof state!=='string') return false;
   const parts=state.split('.');
-  if (parts.length!==4 || parts[0]!==provider || !/^\\d+$/.test(parts[1])) return false;
+  if (parts.length!==4 || parts[0]!==provider || !/^[0-9]+$/.test(parts[1])) return false;
   const timestamp=Number(parts[1]);
   if (!Number.isSafeInteger(timestamp) || Date.now()-timestamp>10*60*1000 || timestamp>Date.now()+30000) return false;
   const payload=parts.slice(0,3).join('.');
