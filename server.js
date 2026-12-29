@@ -273,7 +273,7 @@ async function connectDonationAlerts(){
       console.log('DonationAlerts channel confirmed:',expectedChannel);
       return;
     }
-    const publication=message.push?.pub || (message.result?.type===2?message.result:null) || message.result?.pub;
+    const publication=message.push?.pub || message.result?.pub || (message.result?.channel && message.result?.data ? message.result : null);
     if (publication?.channel===expectedChannel){
       function findDonation(value,depth=0){
         if (!value || typeof value!=='object' || depth>6) return null;
