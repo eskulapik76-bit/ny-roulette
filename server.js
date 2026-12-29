@@ -245,6 +245,8 @@ async function connectDonationAlerts(){
   }
   const ws=new WebSocket('wss://centrifugo.donationalerts.com/connection/websocket'); daSocket=ws;
   let nextId=1;
+  let subscribeRequestId=null;
+  let expectedChannel='';
   ws.on('open',()=>ws.send(JSON.stringify({params:{token:daSocketToken},id:nextId++})));
   ws.on('message',async raw=>{
     let message; try { message=JSON.parse(raw.toString()); } catch { return; }
@@ -255,17 +257,32 @@ async function connectDonationAlerts(){
         const r=await fetch('https://www.donationalerts.com/api/v1/centrifuge/subscribe',{method:'POST',headers:{Authorization:'Bearer '+daAccessToken,'content-type':'application/json',Accept:'application/json'},body:JSON.stringify({channels:['$alerts:donation_'+daUserId],client:clientId})});
         const d=await r.json();
         if (!r.ok || !d.channels?.[0]?.token) throw new Error('HTTP '+r.status+' '+JSON.stringify(d).slice(0,240));
-        ws.send(JSON.stringify({params:{channel:d.channels[0].channel,token:d.channels[0].token},method:1,id:nextId++}));
+        expectedChannel=d.channels[0].channel;
+        subscribeRequestId=nextId++;
+        ws.send(JSON.stringify({params:{channel:expectedChannel,token:d.channels[0].token},method:1,id:subscribeRequestId}));
         daConnecting=false;
-        console.log('DonationAlerts subscription requested');
+        console.log('DonationAlerts subscription request sent for channel:',expectedChannel);
       } catch(err) { console.error('DonationAlerts subscribe failed:',err.message); ws.close(); }
       return;
     }
-    const publication=message.push?.pub || message.result?.pub;
-    if (publication?.channel==='$alerts:donation_'+daUserId){
+    if (message.id===subscribeRequestId) {
+      if (message.error) console.error('DonationAlerts channel subscribe rejected:',message.error.code,message.error.message);
+      else console.log('DonationAlerts subscribe command acknowledged');
+    }
+    if (message.result?.type===1 && message.result?.channel===expectedChannel) {
+      console.log('DonationAlerts channel confirmed:',expectedChannel);
+      return;
+    }
+    const publication=message.push?.pub || (message.result?.type===2?message.result:null) || message.result?.pub;
+    if (publication?.channel===expectedChannel){
       const payload=publication.data;
       const donation=payload?.data||payload;
-      if (donation?.id) triggerDonation(donation,'donationalerts');
+      if (donation?.id) {
+        console.log('DonationAlerts event received:',{id:donation.id,amount:donation.amount,currency:donation.currency});
+        triggerDonation(donation,'donationalerts');
+      } else {
+        console.log('DonationAlerts publication without donation id');
+      }
     }
   });
   ws.on('close',()=>{
