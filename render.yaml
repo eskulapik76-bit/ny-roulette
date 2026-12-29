@@ -15,8 +15,8 @@ services:
         sync: false
       - key: TWITCH_BROADCASTER_ID
         sync: false
-      - key: TWITCH_POINTS_PER_VOTE
-        value: "100"
+      - key: TWITCH_PREDICTION_WINDOW
+        value: "1800"
       - key: TWITCH_REDEEM_CLIENT_ID
         sync: false
       - key: TWITCH_REDEEM_CLIENT_SECRET
@@ -29,3 +29,15 @@ services:
         sync: false
       - key: TWITCH_REWARD_ID
         sync: false
+      - key: DA_CLIENT_ID
+        sync: false
+      - key: DA_CLIENT_SECRET
+        sync: false
+      - key: DA_ACCESS_TOKEN
+        sync: false
+      - key: DA_REFRESH_TOKEN
+        sync: false
+      - key: DA_USER_ID
+        sync: false
+      - key: DA_REDIRECT_URI
+        value: "https://ny-roulette.onrender.com/donationalerts/callback"
